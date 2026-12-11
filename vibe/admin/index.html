@@ -967,10 +967,10 @@
    НАСТРОЙКИ
    API_URL — адрес серверного API. Пусто — демо-данные.
    ===================================================================== */
-const API_URL = "";
+const API_URL = "https://ywcxfrozoznfvmlmyked.supabase.co/functions/v1/plus-vibe/api/admin";
 const LINKS = {
   supplier: "https://plati.market/seller/nomorefarm/1079090/?id_r=23800",   // поставщик карт пополнения
-  buyer: "https://senzsenz74-dot.github.io/plushub/",
+  buyer: new URL("../", location.href).href,
   ggselOrder: "https://seller.ggsel.com/orders/"
 };
 const DEMO = !API_URL;
@@ -2753,7 +2753,7 @@ VIEWS.settings = v => {
         <dt>Чаты GGSEL</dt><dd>${DEMO || D.ggOn ? `<span class="st good">подключены</span>` : `<span class="st off">нужен ключ GGSEL</span>`}</dd>
         <dt>PlayStation</dt><dd>${(() => { const n = D.hubs.filter(h => h.psn).length; return n ? `<span class="st good">подключена у ${n} из ${D.hubs.length} ХАБов</span>` : `<span class="st off">не подключена — NPSSO вводится в карточке ХАБа</span>`; })()}</dd></dl></div></div>
       <div class="card"><div class="card-h"><h3>Выдача</h3></div><div class="card-b"><dl class="kv">
-        <dt>Сайт покупателя</dt><dd><a href="${LINKS.buyer}?test" target="_blank" rel="noopener" style="color:var(--or-soft)">senzsenz74-dot.github.io/plushub ${ic("ext")}</a></dd>
+        <dt>Сайт покупателя</dt><dd><a href="${LINKS.buyer}?test" target="_blank" rel="noopener" style="color:var(--or-soft)">Открыть страницу ${ic("ext")}</a></dd>
         <dt>Поставщик кодов</dt><dd><a href="${LINKS.supplier}" target="_blank" rel="noopener" style="color:var(--or-soft)">nomorefarm на plati ${ic("ext")}</a></dd>
         <dt>Кодов 2FA на заказ</dt><dd>10</dd><dt>Мест на ХАБе</dt><dd>4</dd>
         <dt>Не выдаём</dt><dd>${tierPill("ESSENTIAL", 30)} ${tierPill("ESSENTIAL", 90)}</dd></dl></div></div>
@@ -2840,7 +2840,7 @@ function userForm(s) {
         openDrawer("Сотрудник создан", `<div class="sec"><div class="note or">Передайте сотруднику логин и пароль. Пароль больше нигде не показывается.</div></div>
           <div class="sec"><dl class="kv"><dt>Логин</dt><dd><span class="mono">${esc(res.login)}</span><button class="ib" data-copy="${esc(res.login)}">${ic("copy")}</button></dd>
           <dt>Пароль</dt><dd><span class="mono">${esc(pass)}</span><button class="ib" data-copy="${esc(pass)}">${ic("copy")}</button></dd>
-          <dt>Панель</dt><dd><span class="mono">plushub-admin.netlify.app</span></dd></dl></div>`, { key: "usercreated" });
+          <dt>Панель</dt><dd><span class="mono">${esc(location.origin + location.pathname)}</span></dd></dl></div>`, { key: "usercreated" });
         loadStaff();
       });
     }
