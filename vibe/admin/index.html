@@ -165,6 +165,8 @@
   .search svg { position: absolute; left: 12px; top: 11px; color: var(--mute); }
   .search input { width: 100%; height: 40px; padding: 0 60px 0 38px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line-2); outline: none; }
   .search input:focus { border-color: var(--or); box-shadow: 0 0 0 3px var(--or-dim); }
+  @keyframes search-autofill { from { outline-offset: 0; } to { outline-offset: 0; } }
+  input[data-admin-search]:is(:autofill, :-webkit-autofill) { animation: search-autofill .01s; }
   .search kbd { position: absolute; right: 10px; top: 10px; font: 500 11px/20px var(--mono); padding: 0 6px; border-radius: 6px; border: 1px solid var(--line-2); color: var(--mute); }
   .sres { position: absolute; left: 0; right: 0; top: 46px; max-height: 60vh; overflow: auto; padding: 6px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
   .sres a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; }
@@ -896,7 +898,7 @@
       </div>
       <div class="search">
         <svg class="i"><use href="#i-search"/></svg>
-        <input id="dashboard-search" type="search" aria-label="Поиск по админке" placeholder="Заказ, почта, ХАБ, логин…" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" readonly>
+        <input id="dashboard-search" type="search" aria-label="Поиск по админке" placeholder="Заказ, почта, ХАБ, логин…" autocomplete="off" autocapitalize="off" spellcheck="false" data-admin-search data-lpignore="true" data-1p-ignore data-form-type="other" readonly>
         <kbd>/</kbd>
         <div class="sres hidden" id="sres"></div>
       </div>
@@ -1258,8 +1260,7 @@ const WD = ["воскресенье", "понедельник", "вторник"
 /* форматирование */
 const rub = n => (n < 0 ? "−" : "") + Math.round(Math.abs(n)).toLocaleString("ru-RU") + " ₽";
 const fd = t => t ? new Date(t).toLocaleDateString("ru-RU") : "—";
-// строки поиска — настоящие поля поиска: иначе браузер принимает их за поле логина («Номер или логин») и подставляет сохранённый логин (18.10.2026)
-const SEARCH_ATTRS = 'type="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other"';
+const SEARCH_ATTRS = 'type="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-admin-search data-lpignore="true" data-1p-ignore data-form-type="other" readonly';
 const fdt = t => t ? new Date(t).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
 const ftime = t => new Date(t).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 const dateInput = t => new Date((t || Date.now()) - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -1418,11 +1419,39 @@ document.addEventListener("click", e => {
 const secret = v => `<span class="secret" data-v="${esc(v)}">${"•".repeat(Math.min(12, String(v).length))}</span>
   <button class="ib" data-reveal title="Показать">${ic("eye")}</button><button class="ib" data-copy="${esc(v)}" title="Скопировать">${ic("copy")}</button>`;
 
+// Search fields are rebuilt on navigation. Keep typed queries separate from password autofill.
+const searchValues = new WeakMap();
+const isAdminSearch = field => field instanceof HTMLInputElement && field.hasAttribute("data-admin-search");
+function restoreSearch(field) {
+  const value = searchValues.get(field) ?? field.defaultValue;
+  if (field.value !== value) field.value = value;
+}
+document.addEventListener("focusin", ({ target }) => {
+  if (!isAdminSearch(target)) return;
+  restoreSearch(target);
+  target.readOnly = false;
+});
+document.addEventListener("focusout", ({ target }) => {
+  if (!isAdminSearch(target)) return;
+  target.readOnly = true;
+  restoreSearch(target);
+});
+document.addEventListener("input", event => {
+  const field = event.target;
+  if (!isAdminSearch(field)) return;
+  if (field.readOnly || !event.isTrusted || field.matches(":is(:autofill, :-webkit-autofill)")) {
+    event.stopImmediatePropagation();
+    restoreSearch(field);
+    return;
+  }
+  searchValues.set(field, field.value);
+}, true);
+document.addEventListener("animationstart", ({ target, animationName }) => {
+  if (animationName === "search-autofill" && isAdminSearch(target)) restoreSearch(target);
+});
+
 (function search() {
   const q = $("#dashboard-search"), box = $("#sres"); let items = [], sel = 0;
-  // Keep the search read-only while idle so password managers skip it.
-  q.onfocus = () => { q.readOnly = false; };
-  q.onblur = () => { q.readOnly = true; };
   const draw = () => { box.innerHTML = items.length ? items.map((x, i) => `<a href="#" class="${i === sel ? "on" : ""}" data-i="${i}">${ic(x.i)}<span>${esc(x.t)}</span><small>${esc(x.s)}</small></a>`).join("") : `<div class="none">Ничего не найдено</div>`; };
   q.oninput = () => {
     const s = q.value.trim().toLowerCase(); sel = 0;
@@ -1818,7 +1847,7 @@ VIEWS.deals = v => {
     <div class="ph"><p>Каждая продажа из «Выдач»: что купили, какой ХАБ выдан, что сейчас видит покупатель. Нажмите на строку — все данные и действия.${agent ? " Вам доступны сделки за последние 7 дней." : ""}</p>
       <div class="tools"><div class="seg" id="d-per">${PER.map(([d, t]) => `<button data-d="${d}" class="${d === S.period ? "on" : ""}">${t}</button>`).join("")}</div></div></div>
     <div class="tools" style="margin-bottom:14px"><div class="seg" id="d-f">${F.map(([k, t]) => `<button data-f="${k}" class="${k === S.f ? "on" : ""}">${t}<span class="muted" data-n="${k}"></span></button>`).join("")}</div>
-      <input class="inp" id="d-q" ${SEARCH_ATTRS} name="find-deals" value="${esc(S.q)}" placeholder="${agent ? "Поиск: заказ, ХАБ" : "Поиск: заказ, почта, ХАБ"}" style="max-width:260px;margin-left:auto"></div>
+      <input class="inp" id="d-q" ${SEARCH_ATTRS} value="${esc(S.q)}" placeholder="${agent ? "Поиск: заказ, ХАБ" : "Поиск: заказ, почта, ХАБ"}" style="max-width:260px;margin-left:auto"></div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Дата</th><th>Заказ / покупатель</th><th>Тариф</th><th>ХАБ</th><th>Статус</th><th>Действует до</th><th class="r">Сумма</th></tr></thead><tbody id="d-rows"></tbody></table></div></div>
     <p class="muted" id="d-sum" style="margin-top:12px;font-size:12.5px"></p>`;
   const match = (x, k) => { const s = statusOf(x); return k === "test" ? x.test : !x.test && (k === "all" || (k === "wait" ? ["pending", "manual", "error"].includes(s) : s === k)); };
@@ -2041,7 +2070,7 @@ VIEWS.hubs = (v, arg) => {                                 // arg — номер
       <div class="tools">${SERVER_API && !isAgent() ? `<button class="btn" id="h-import">${ic("out")}Загрузить из файла</button>` : ""}
       ${canHub() ? `<button class="btn pri" id="h-add">${ic("plus")}Добавить ХАБ</button>` : ""}</div></div>
     <div class="tools" style="margin-bottom:14px"><div class="seg" id="h-f">${[["all", "Все"], ["online", "В сети"], ["EXTRA", "Extra"], ["DELUXE", "Deluxe"], ["ESSENTIAL", "Essential"], ["free", "Есть места"], ["renew", "Продлить скоро"], ["off", "Не в выдаче"], ["nokey", "Без 2FA"]].map(([k, t]) => `<button data-f="${k}" class="${k === S.f ? "on" : ""}">${t}</button>`).join("")}</div>
-      <input class="inp" id="h-q" ${SEARCH_ATTRS} name="find-hubs" value="${esc(S.q)}" placeholder="Номер или логин" style="max-width:220px;margin-left:auto"></div>
+      <input class="inp" id="h-q" ${SEARCH_ATTRS} value="${esc(S.q)}" placeholder="Номер или логин" style="max-width:220px;margin-left:auto"></div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th style="width:24px" title="В сети (PlayStation)"></th><th>ХАБ</th><th>Логин</th><th>Тариф</th><th>Места</th><th>Продление</th><th>2FA</th><th>Состояние</th></tr></thead><tbody id="h-rows"></tbody></table></div></div>
     <p class="muted" style="margin-top:12px;font-size:12.5px">«В сети» и игры — у ХАБов с подключённой PlayStation: NPSSO вводится в карточке ХАБа, раздел «PlayStation».</p>`;
   const draw = () => {
@@ -2267,7 +2296,7 @@ VIEWS.inventory = v => {
   v.innerHTML = `
     <div class="ph"><p>ХАБы, на которых сидят покупатели. Откройте ХАБ и сверьте с аккаунтом логин, пароль, резервные коды и код 2FA. Всё сходится — «Сверено». Что-то изменилось — оставьте заметку: она закрепится за ХАБом и будет видна в его карточке.</p></div>
     <div class="tools" style="margin-bottom:14px"><div class="seg" id="iv-f">${[["due", "К сверке · " + due.length], ["ok", "Сверены · " + (all.length - due.length)], ["all", "Все · " + all.length]].map(([k, t]) => `<button data-f="${k}" class="${k === S.f ? "on" : ""}">${t}</button>`).join("")}</div>
-      <input class="inp" id="iv-q" ${SEARCH_ATTRS} name="find-inventory" value="${esc(S.q)}" placeholder="Номер или логин" style="max-width:220px;margin-left:auto"></div>
+      <input class="inp" id="iv-q" ${SEARCH_ATTRS} value="${esc(S.q)}" placeholder="Номер или логин" style="max-width:220px;margin-left:auto"></div>
     <div id="iv-list"></div>
     <p class="muted" style="margin-top:12px;font-size:12.5px">«К сверке» — ХАБ ещё не сверяли или сверяли больше ${INV_DAYS} дней назад.</p>`;
   const draw = () => {
@@ -2553,7 +2582,7 @@ VIEWS.cards = v => {
       ${canEdit() ? `<button class="btn sm" id="c-fill">${ic("coins")}Проставить цены</button>` : ""}</div>` : ""}
     <div class="card" style="margin-top:16px"><div class="card-h"><h3>Свободные по номиналам</h3></div><div class="card-b"><div class="noms">${Object.keys(byNom).sort((a, b) => a - b).map(n => `<span class="nom"><b>TRY ${(+n).toLocaleString("ru-RU")}</b><small>× ${byNom[n]}</small></span>`).join("") || `<span class="muted">Свободных кодов нет — купите у поставщика</span>`}</div></div></div>
     <div class="tools" style="margin:18px 0 10px"><div class="seg" id="c-f">${[["free", "Свободные"], ["used", "Использованные"], ["all", "Все"]].map(([k, t]) => `<button data-f="${k}" class="${k === S.f ? "on" : ""}">${t}</button>`).join("")}</div>
-      <input class="inp" id="c-q" ${SEARCH_ATTRS} name="find-cards" value="${esc(S.q)}" placeholder="Код, номинал или ХАБ" style="max-width:240px;margin-left:auto"></div>
+      <input class="inp" id="c-q" ${SEARCH_ATTRS} value="${esc(S.q)}" placeholder="Код, номинал или ХАБ" style="max-width:240px;margin-left:auto"></div>
     <div class="recs" id="c-list"></div>`;
   const draw = () => {
     const q = S.q.trim().toLowerCase();
