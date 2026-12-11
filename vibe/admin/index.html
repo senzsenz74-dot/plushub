@@ -186,6 +186,9 @@
 
   .grid { display: grid; gap: 16px; }
   .g-kpi { grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); }
+  @media (min-width: 861px) {
+    .dashboard-kpis { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  }
   .g-2 { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
   .g-2e { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
@@ -1346,7 +1349,7 @@ function route() {
   stopPagePoll();
   const v = $("#view"); v.onclick = null; v.onpaste = null; v.style.animation = "none"; void v.offsetWidth; v.style.animation = "";
   v.classList.toggle("full", page.id === "messages");          // «Сообщения» — на всю ширину и высоту экрана
-  v.classList.toggle("wide", page.id === "hubs");               // «ХАБы» — на всю ширину
+  v.classList.toggle("wide", page.id === "dashboard" || page.id === "hubs");
   v.classList.add("entering"); clearTimeout(route.t);           // плавное появление блоков — только при переходе, не при онлайн-обновлении
   route.t = setTimeout(() => v.classList.remove("entering"), 900);
   VIEWS[page.id](v, arg);
@@ -1691,7 +1694,7 @@ VIEWS.dashboard = v => {
   const t0 = today0(), f = fin(t0, Date.now() + 1), y = fin(t0 - DAY, t0), w = waiting();
   const renew = D.hubs.filter(h => !h.broken && h.tier && h.end && daysLeft(h.end) <= 5).sort((a, b) => a.end - b.end);
   v.innerHTML = approvalsCard() + `
-    <div class="grid g-kpi">
+    <div class="grid g-kpi dashboard-kpis">
       <div class="card kpi hero"><div class="k">${ic("wallet")}Баланс на сегодня</div><div class="v ${f.balance < 0 ? "neg" : ""}">${rub(f.balance)}</div><div class="d">продажи − расходы · ${delta(f.balance, y.balance)}</div></div>
       <div class="card kpi"><div class="k">${ic("bag")}Сделок</div><div class="v">${f.n}</div><div class="d">${delta(f.n, y.n)}</div></div>
       <div class="card kpi"><div class="k">${ic("in")}Оплатили</div><div class="v">${rub(f.paid)}</div><div class="d">${delta(f.paid, y.paid)}</div></div>
