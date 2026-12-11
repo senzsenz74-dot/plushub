@@ -1,0 +1,18 @@
+Шрифты визитки PLUSHUB
+
+Все шрифты в этой папке распространяются по лицензии SIL Open Font License, Version 1.1
+(https://openfontlicense.org). Их можно бесплатно использовать на сайте и выкладывать вместе с ним;
+нельзя продавать сами файлы шрифтов отдельно.
+Источник: Google Fonts (fonts.gstatic.com), скачаны 10.10.2026; подмножества latin и cyrillic, формат woff2.
+
+Файлы:
+  unbounded-latin.woff2        Unbounded 600, латиница
+                               Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
+  manrope-latin.woff2          Manrope 500-600 (переменный), латиница
+  manrope-cyrillic.woff2       Manrope 500-600 (переменный), кириллица
+                               Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+  jetbrainsmono-latin.woff2    JetBrains Mono 500-600 (переменный), латиница
+  jetbrainsmono-cyrillic.woff2 JetBrains Mono 500-600 (переменный), кириллица
+                               Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+Подключение — fonts.css в этой же папке.
