@@ -893,7 +893,7 @@
       </div>
       <div class="search">
         <svg class="i"><use href="#i-search"/></svg>
-        <input id="q" type="search" name="find-all" placeholder="Заказ, почта, ХАБ, логин…" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other">
+        <input id="dashboard-search" type="search" aria-label="Поиск по админке" placeholder="Заказ, почта, ХАБ, логин…" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" readonly>
         <kbd>/</kbd>
         <div class="sres hidden" id="sres"></div>
       </div>
@@ -1403,7 +1403,7 @@ function closeDrawer() { drawerKey = ""; $("#drawer").classList.remove("on"); $(
 $("#dr-close").onclick = closeDrawer; $("#scrim").onclick = closeDrawer;
 addEventListener("keydown", e => {
   if (e.key === "Escape") { closeDrawer(); $("#sres").classList.add("hidden"); }
-  if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("#q").focus(); }
+  if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("#dashboard-search").focus(); }
 });
 document.addEventListener("click", e => {
   const c = e.target.closest("[data-copy]"); if (c) { e.stopPropagation(); return copyText(c.dataset.copy, c.dataset.msg || "Скопировано"); }
@@ -1416,7 +1416,10 @@ const secret = v => `<span class="secret" data-v="${esc(v)}">${"•".repeat(Math
   <button class="ib" data-reveal title="Показать">${ic("eye")}</button><button class="ib" data-copy="${esc(v)}" title="Скопировать">${ic("copy")}</button>`;
 
 (function search() {
-  const q = $("#q"), box = $("#sres"); let items = [], sel = 0;
+  const q = $("#dashboard-search"), box = $("#sres"); let items = [], sel = 0;
+  // Keep the search read-only while idle so password managers skip it.
+  q.onfocus = () => { q.readOnly = false; };
+  q.onblur = () => { q.readOnly = true; };
   const draw = () => { box.innerHTML = items.length ? items.map((x, i) => `<a href="#" class="${i === sel ? "on" : ""}" data-i="${i}">${ic(x.i)}<span>${esc(x.t)}</span><small>${esc(x.s)}</small></a>`).join("") : `<div class="none">Ничего не найдено</div>`; };
   q.oninput = () => {
     const s = q.value.trim().toLowerCase(); sel = 0;
