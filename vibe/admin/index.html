@@ -1399,9 +1399,10 @@ function openDrawer(title, body, { badge = "", foot = "", key = "", wide = false
   const keep = $("#drawer").classList.contains("on") && key && $("#dr-body").dataset.key === key ? $("#dr-body").scrollTop : 0;
   $("#dr-body").innerHTML = body; $("#dr-body").dataset.key = key; $("#dr-body").scrollTop = keep;
   // 3+ раздела — широкое окно, разделы в две колонки; wide — широкое окно с одной формой (внутри .cols2)
-  $("#drawer").classList.toggle("wide", wide || xl || $("#dr-body > .sec").length >= 3);
+  const sections = $$("#dr-body > .sec").length;
+  $("#drawer").classList.toggle("wide", wide || xl || sections >= 3);
   $("#drawer").classList.toggle("xl", xl);                          // окно ХАБа — 3 колонки
-  $("#dr-body").classList.toggle("one", wide && $$("#dr-body > .sec").length < 3);
+  $("#dr-body").classList.toggle("one", wide && sections < 3);
   $("#dr-foot").innerHTML = foot; $("#dr-foot").classList.toggle("hidden", !foot);
   $("#drawer").classList.add("on"); $("#scrim").classList.add("on");
 }
