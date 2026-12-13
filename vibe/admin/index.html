@@ -1198,6 +1198,8 @@ const hubOf = no => D.hubs.find(h => h.no === String(no));
 const daysLeft = t => Math.ceil((t - today0()) / DAY);
 // как render() в Code.gs: вписан рабочий ХАБ — данные выданы (или срок истёк), иначе ожидание/ручной/возврат
 function statusOf(x) {
+  if (x.test && x.mode === "cancelled") return "cancelled";
+  if (x.test && x.hub === "TEST-HUB") return x.until < today0() ? "expired" : "ready";
   if (x.mode === "notfound") return "error";
   const h = x.hub && hubOf(x.hub);
   if (h && !h.broken) return x.until && x.until < today0() ? "expired" : "ready";
@@ -1207,7 +1209,7 @@ function statusOf(x) {
 const ST = {
   ready: ["good", "Выдан", "Данные ХАБа"], pending: ["warn", "Ждёт ХАБ", "«Готовим ХАБ» + игра"], manual: ["info", "Ручной", "«Выполняется вручную»"],
   error: ["bad", "Не найден", "«Не получилось загрузить» + игра"], refund: ["bad", "Возврат", "Красный «запросите возврат»"],
-  expired: ["off", "Истёк", "«Срок действия истёк»"]
+  expired: ["off", "Истёк", "«Срок действия истёк»"], cancelled: ["bad", "Отменён", "«Заказ отменён»"]
 };
 const stPill = s => `<span class="st ${ST[s][0]}">${ST[s][1]}</span>`;
 const tierPill = (t, d) => t ? `<span class="tier ${t}">${t}${d ? " " + d : ""}</span>` : `<span class="muted">—</span>`;
@@ -1845,7 +1847,8 @@ VIEWS.deals = v => {
   if (agent && S.period !== 1) S.period = 7;                    // агенту сервер присылает сделки только за 7 дней
   v.innerHTML = `
     <div class="ph"><p>Каждая продажа из «Выдач»: что купили, какой ХАБ выдан, что сейчас видит покупатель. Нажмите на строку — все данные и действия.${agent ? " Вам доступны сделки за последние 7 дней." : ""}</p>
-      <div class="tools"><div class="seg" id="d-per">${PER.map(([d, t]) => `<button data-d="${d}" class="${d === S.period ? "on" : ""}">${t}</button>`).join("")}</div></div></div>
+      <div class="tools"><div class="seg" id="d-per">${PER.map(([d, t]) => `<button data-d="${d}" class="${d === S.period ? "on" : ""}">${t}</button>`).join("")}</div>
+      ${SERVER_API && isOwner() ? `<button class="btn pri" id="d-test-new">${ic("plus")}Тестовая сделка</button>` : ""}</div></div>
     <div class="tools" style="margin-bottom:14px"><div class="seg" id="d-f">${F.map(([k, t]) => `<button data-f="${k}" class="${k === S.f ? "on" : ""}">${t}<span class="muted" data-n="${k}"></span></button>`).join("")}</div>
       <input class="inp" id="d-q" ${SEARCH_ATTRS} value="${esc(S.q)}" placeholder="${agent ? "Поиск: заказ, ХАБ" : "Поиск: заказ, почта, ХАБ"}" style="max-width:260px;margin-left:auto"></div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Дата</th><th>Заказ / покупатель</th><th>Тариф</th><th>ХАБ</th><th>Статус</th><th>Действует до</th><th class="r">Сумма</th></tr></thead><tbody id="d-rows"></tbody></table></div></div>
@@ -1853,7 +1856,7 @@ VIEWS.deals = v => {
   const match = (x, k) => { const s = statusOf(x); return k === "test" ? x.test : !x.test && (k === "all" || (k === "wait" ? ["pending", "manual", "error"].includes(s) : s === k)); };
   const draw = () => {
     const q = S.q.trim().toLowerCase(), t0 = today0(), from = S.period === 1 ? t0 : S.period ? t0 - (S.period - 1) * DAY : 0;
-    const base = D.deals.filter(x => x.pay >= from && (!q || (x.inv || "").includes(q) || (x.email || "").toLowerCase().includes(q) || (x.hub || "").includes(q) || x.code.toLowerCase().includes(q)));
+    const base = D.deals.filter(x => (x.pay >= from || (S.f === "test" && x.test)) && (!q || (x.inv || "").includes(q) || (x.email || "").toLowerCase().includes(q) || (x.hub || "").includes(q) || x.code.toLowerCase().includes(q)));
     F.forEach(([k]) => { const el = $(`[data-n="${k}"]`); el.textContent = " " + base.filter(x => match(x, k)).length; });
     const rows = base.filter(x => match(x, S.f));
     $("#d-rows").innerHTML = rows.length ? rows.slice(0, 300).map(dealRow).join("") : `<tr><td colspan="7"><div class="empty">Нет сделок</div></td></tr>`;
@@ -1863,8 +1866,49 @@ VIEWS.deals = v => {
   $("#d-f").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.f = b.dataset.f; $$("#d-f button").forEach(x => x.classList.toggle("on", x === b)); draw(); };
   $("#d-per").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.period = +b.dataset.d; $$("#d-per button").forEach(x => x.classList.toggle("on", x === b)); draw(); };
   $("#d-q").oninput = e => { S.q = e.target.value; draw(); };
+  const test = $("#d-test-new"); if (test) test.onclick = testDealForm;
   draw();
 };
+
+function testDealForm() {
+  const requestId = crypto.randomUUID();
+  openDrawer("Тестовая сделка", `
+    <form class="form" id="td-form">
+      <div class="two">
+        <div><label class="lb" for="td-tier">Тариф PS Plus</label><select class="inp" id="td-tier"><option value="ESSENTIAL">Essential</option><option value="EXTRA" selected>Extra</option><option value="DELUXE">Deluxe</option></select></div>
+        <div><label class="lb" for="td-days">Срок</label><select class="inp" id="td-days"><option value="30">1 месяц</option><option value="90">3 месяца</option><option value="365">12 месяцев</option></select></div>
+      </div>
+      <div><label class="lb" for="td-scenario">Экран покупателя</label><select class="inp" id="td-scenario">
+        <option value="ready">ХАБ выдан</option><option value="pending">Ждёт ХАБ</option><option value="manual">Ручная выдача</option>
+        <option value="refund">Возврат</option><option value="cancelled">Заказ отменён</option><option value="expired">Срок истёк</option>
+      </select></div>
+      <div><label class="lb" for="td-amount">Тестовая сумма, ₽</label><input class="inp" id="td-amount" type="number" min="0" max="1000000" step="1" value="0" required></div>
+      <label class="chk"><input type="checkbox" id="td-notice"> Отправить тестовое уведомление через @plushubb_bot</label>
+    </form>`, {
+    key: "test-deal:new",
+    foot: `<button class="btn pri" id="td-create" type="submit" form="td-form">Создать тест</button>`
+  });
+  $("#td-form").onsubmit = async event => {
+    event.preventDefault();
+    const button = $("#td-create");
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const r = await api("createTestDeal", {
+        requestId, tier: $("#td-tier").value, days: Number($("#td-days").value),
+        scenario: $("#td-scenario").value, amount: Number($("#td-amount").value),
+        sendNotification: $("#td-notice").checked, withData: true,
+      });
+      dealsState.f = "test"; dealsState.q = "";
+      await reload(r.fresh);
+      if (curPage === "deals") refresh();
+      if (drawerKey === "test-deal:new") dealDrawer(r.code);
+      toast(r.notification?.sent ? "Тест создан, уведомление доставлено" :
+        r.notification?.error ? "Тест создан. " + r.notification.error : "Тестовая сделка создана", !!r.notification?.error);
+    } catch (error) { toast(error.message, true); }
+    finally { button.disabled = false; }
+  };
+}
 
 // как автовыдача (Code.gs, 18.10.2026): сверху самые свободные; ХАБ, у которого до конца подписки MIN_DAYS_LEFT дн или меньше, — в конце
 // списка с пометкой (новым покупателям автовыдача его не даёт; вручную — ваше решение)
@@ -1885,6 +1929,17 @@ function dealDrawer(codeId) {
   const agent = isAgent();                                      // агенту: срок и сброс 2FA — только у руководства
   const s = statusOf(x), h = x.hub && hubOf(x.hub), left = x.until ? daysLeft(x.until) : 0, wait = ["pending", "manual", "error"].includes(s);
   const buyerUrl = LINKS.buyer + "?uniquecode=" + encodeURIComponent(x.code);
+  if (x.test && x.code.startsWith("TESTPREVIEW")) {
+    openDrawer("Тестовая сделка " + x.inv, `<div class="sec"><dl class="kv">
+      <dt>Подписка</dt><dd>${tierPill(x.tier, x.days)}</dd>
+      <dt>Действует до</dt><dd>${fd(x.until)}</dd>
+      <dt>Тестовая сумма</dt><dd>${rub(x.amount)}</dd></dl></div>`, {
+      key: "deal:" + x.code, badge: stPill(s),
+      foot: `<a class="btn pri" href="${buyerUrl}" target="_blank" rel="noopener">${ic("ext")}Страница покупателя</a>
+        <button class="btn ghost" data-copy="${buyerUrl}" data-msg="Ссылка на тест скопирована">${ic("copy")}Скопировать ссылку</button>`
+    });
+    return;
+  }
   openDrawer(x.inv ? "Заказ " + x.inv : "Заказ без номера", `
     <div class="sec"><h4>Покупатель видит</h4>
       <div class="note ${wait ? "or" : ""}"><b>${ST[s][2]}</b>${wait ? "<br>Выдайте ХАБ ниже — страница откроет данные сама, обновлять не нужно." : ""}</div></div>
